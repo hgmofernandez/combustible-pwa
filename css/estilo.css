@@ -1,0 +1,262 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #F5F5F5;
+    color: #212121;
+    line-height: 1.6;
+}
+
+.container {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 16px;
+}
+
+header {
+    background: #1565C0;
+    color: white;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    text-align: center;
+    position: relative;
+}
+
+header h1 {
+    font-size: 1.5rem;
+    margin: 0;
+}
+
+.btn-volver {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(255,255,255,0.2);
+    border: none;
+    color: white;
+    padding: 8px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.3s;
+}
+
+.btn-volver:hover {
+    background: rgba(255,255,255,0.3);
+}
+
+.card {
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border: 1px solid #E0E0E0;
+}
+
+.campo {
+    margin-bottom: 16px;
+}
+
+.campo label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: #1565C0;
+}
+
+.campo-input {
+    width: 100%;
+    padding: 12px;
+    border: 2px solid #BDBDBD;
+    border-radius: 8px;
+    font-size: 16px;
+    transition: all 0.3s;
+    background: white;
+}
+
+.campo-input:focus {
+    outline: none;
+    border-color: #1565C0;
+    box-shadow: 0 0 0 3px rgba(21, 101, 192, 0.1);
+}
+
+.radio-group {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.radio-group label {
+    font-weight: normal;
+    color: #212121;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.radio-group input[type="radio"] {
+    accent-color: #1565C0;
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+.botones {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.btn {
+    flex: 1;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn:active {
+    transform: scale(0.98);
+}
+
+.btn-principal {
+    background: #1565C0;
+    color: white;
+}
+
+.btn-principal:hover {
+    background: #0D47A1;
+}
+
+.btn-secundario {
+    background: #9E9E9E;
+    color: white;
+}
+
+.btn-secundario:hover {
+    background: #757575;
+}
+
+.info {
+    background: #FAFAFA;
+    border-color: #BDBDBD;
+}
+
+.info h3 {
+    color: #1565C0;
+    margin-bottom: 12px;
+    font-size: 1.1rem;
+}
+
+.nav-botones {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.nav-botones .btn {
+    font-size: 14px;
+    padding: 10px;
+}
+
+.lista-cargas {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.item-carga {
+    background: white;
+    padding: 12px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    border-left: 4px solid #1565C0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.item-carga .fecha {
+    font-weight: bold;
+    color: #1565C0;
+}
+
+.item-carga .total {
+    font-weight: bold;
+    color: #1565C0;
+    float: right;
+}
+
+.item-carga .detalle {
+    font-size: 12px;
+    color: #757575;
+    margin-top: 4px;
+}
+
+.mensaje-exito {
+    background: #1565C0;
+    color: white;
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+    text-align: center;
+    animation: slideDown 0.3s ease;
+}
+
+.mensaje-error {
+    background: #C62828;
+    color: white;
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+    text-align: center;
+    animation: slideDown 0.3s ease;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Estilos para el resumen */
+#resumenMes {
+    line-height: 1.8;
+}
+
+#ultimaCarga {
+    font-size: 14px;
+    color: #424242;
+}
+
+/* Scrollbar personalizada */
+.lista-cargas::-webkit-scrollbar {
+    width: 8px;
+}
+
+.lista-cargas::-webkit-scrollbar-track {
+    background: #E0E0E0;
+    border-radius: 4px;
+}
+
+.lista-cargas::-webkit-scrollbar-thumb {
+    background: #1565C0;
+    border-radius: 4px;
+}
+
+.lista-cargas::-webkit-scrollbar-thumb:hover {
+    background: #0D47A1;
+}

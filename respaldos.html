@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Respaldos - Registro de Combustible</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="css/estilo.css">
+    <meta name="theme-color" content="#D32F2F">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>💾 RESPALDO DE DATOS</h1>
+            <button id="btnVolver" class="btn-volver">← Volver</button>
+        </header>
+
+        <main>
+            <div class="card">
+                <button id="btnRespaldar" class="btn btn-principal" style="width:100%; margin-bottom:1rem;">
+                    💾 RESPALDAR DATOS
+                </button>
+                <button id="btnRestaurar" class="btn btn-secundario" style="width:100%;">
+                    🔄 RESTAURAR DATOS
+                </button>
+            </div>
+
+            <div class="card info">
+                <div id="estadoRespaldo">
+                    ℹ️ Los respaldos se guardan como archivos JSON y se pueden exportar/importar.
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ========================================
+        // UTILIDADES
+        // ========================================
+        function mostrarMensaje(texto, tipo) {
+            const div = document.createElement('div');
+            div.className = 'mensaje-' + tipo;
+            div.textContent = texto;
+            const main = document.querySelector('main');
+            main.insertBefore(div, main.firstChild);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        // ========================================
+        // BASE DE DATOS
+        // ========================================
+        const DB_NAME = 'CombustibleDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'cargas';
+        let db = null;
+
+        function abrirDatabase() {
+            return new Promise((resolve, reject) => {
+                if (db && db.name === DB_NAME) {
+                    resolve(db);
+                    return;
+                }
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    db = request.result;
+                    resolve(db);
+                };
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
+                    if (!database.objectStoreNames.contains(STORE_NAME)) {
+                        database.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+            });
+        }
+
+        async function obtenerTodasCargas() {
+            const database = await abrirDatabase();
+            return new Promise((resolve, reject) => {
+                const transaction = database.transaction([STORE_NAME], 'readonly');
+                const store = transaction.objectStore(STORE_NAME);
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function eliminarTodasCargas() {
+            const database = await abrirDatabase();
+            return new Promise((resolve, reject) => {
+                const transaction = database.transaction([STORE_NAME], 'readwrite');
+                const store = transaction.objectStore(STORE_NAME);
+                const request = store.clear();
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function importarCargas(cargas) {
+            await eliminarTodasCargas();
+            const database = await abrirDatabase();
+            for (const carga of cargas) {
+                delete carga.id;
+                await new Promise((resolve, reject) => {
+                    const transaction = database.transaction([STORE_NAME], 'readwrite');
+                    const store = transaction.objectStore(STORE_NAME);
+                    const request = store.add(carga);
+                    request.onsuccess = () => resolve();
+                    request.onerror = () => reject(request.error);
+                });
+            }
+        }
+
+        // ========================================
+        // LÓGICA DE RESPALDOS
+        // ========================================
+        const btnRespaldar = document.getElementById('btnRespaldar');
+        const btnRestaurar = document.getElementById('btnRestaurar');
+        const estadoRespaldo = document.getElementById('estadoRespaldo');
+
+        async function realizarRespaldo() {
+            try {
+                const cargas = await obtenerTodasCargas();
+                const respaldo = {
+                    fecha: new Date().toISOString(),
+                    version: '1.0',
+                    datos: cargas
+                };
+                
+                const json = JSON.stringify(respaldo, null, 2);
+                const blob = new Blob([json], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                
+                link.href = url;
+                link.download = `respaldo_combustible_${new Date().toISOString().split('T')[0]}.json`;
+                link.click();
+                
+                URL.revokeObjectURL(url);
+                estadoRespaldo.innerHTML = '✅ Respaldo creado exitosamente<br>Se ha descargado un archivo JSON';
+                mostrarMensaje('Respaldo creado', 'exito');
+            } catch (error) {
+                estadoRespaldo.innerHTML = '❌ Error al crear respaldo: ' + error.message;
+                mostrarMensaje('Error al respaldar', 'error');
+            }
+        }
+
+        function restaurarDatos() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'application/json';
+            
+            input.onchange = async (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    try {
+                        const contenido = JSON.parse(e.target.result);
+                        
+                        if (!contenido.datos || !Array.isArray(contenido.datos)) {
+                            throw new Error('Archivo de respaldo inválido');
+                        }
+                        
+                        await importarCargas(contenido.datos);
+                        estadoRespaldo.innerHTML = '✅ Datos restaurados correctamente<br>Los cambios se aplicarán al recargar';
+                        mostrarMensaje('Restauración completada', 'exito');
+                        
+                        setTimeout(() => {
+                            window.location.href = 'index.html';
+                        }, 2000);
+                    } catch (error) {
+                        estadoRespaldo.innerHTML = '❌ Error al restaurar: ' + error.message;
+                        mostrarMensaje('Error al restaurar', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            };
+            
+            input.click();
+        }
+
+        async function init() {
+            await abrirDatabase();
+            
+            btnRespaldar.addEventListener('click', realizarRespaldo);
+            btnRestaurar.addEventListener('click', restaurarDatos);
+            document.getElementById('btnVolver').addEventListener('click', () => window.location.href = 'index.html');
+            
+            console.log('✅ Respaldos iniciado correctamente');
+        }
+
+        init();
+    </script>
+</body>
+</html>

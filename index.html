@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Registro de Combustible</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="css/estilo.css">
+    <meta name="theme-color" content="#D32F2F">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>⛽ REGISTRO DE COMBUSTIBLE</h1>
+        </header>
+
+        <main>
+            <div class="card">
+                <div class="campo">
+                    <label>📅 Fecha</label>
+                    <input type="date" id="fecha" class="campo-input">
+                </div>
+
+                <div class="campo">
+                    <label>⛽ Tipo de Combustible</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="tipo" value="93"> 93 Octanos</label>
+                        <label><input type="radio" name="tipo" value="95" checked> 95 Octanos</label>
+                        <label><input type="radio" name="tipo" value="97"> 97 Octanos</label>
+                    </div>
+                </div>
+
+                <div class="campo">
+                    <label>📗 Cantidad (Litros)</label>
+                    <input type="number" id="cantidad" step="0.1" class="campo-input" placeholder="Ej: 45.5">
+                </div>
+
+                <div class="campo">
+                    <label>💰 Precio por litro ($)</label>
+                    <input type="number" id="precio" class="campo-input" placeholder="Ej: 1200">
+                </div>
+
+                <div class="campo">
+                    <label>🏪 Estación de Servicio</label>
+                    <input type="text" id="estacion" class="campo-input" placeholder="Ej: Copec, Shell, etc." list="estaciones-lista">
+                    <datalist id="estaciones-lista"></datalist>
+                </div>
+
+                <div class="campo">
+                    <label>🔢 Kilometraje (km)</label>
+                    <input type="number" id="kilometraje" class="campo-input" placeholder="Ej: 15200">
+                </div>
+
+                <div class="campo">
+                    <label>💳 Método de Pago</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="pago" value="efectivo" checked> Efectivo</label>
+                        <label><input type="radio" name="pago" value="debito"> Débito</label>
+                        <label><input type="radio" name="pago" value="credito"> Crédito</label>
+                    </div>
+                </div>
+
+                <div class="botones">
+                    <button id="btnLimpiar" class="btn btn-secundario">🗑️ LIMPIAR</button>
+                    <button id="btnRegistrar" class="btn btn-principal">💾 REGISTRAR</button>
+                </div>
+            </div>
+
+            <div class="card info">
+                <div id="ultimaCarga">Última carga: --</div>
+            </div>
+
+            <div class="card info">
+                <h3>📊 RESUMEN DEL MES</h3>
+                <div id="resumenMes">Cargando...</div>
+            </div>
+
+            <div class="nav-botones">
+                <button id="btnListado" class="btn btn-secundario">📋 LISTADO</button>
+                <button id="btnReportes" class="btn btn-secundario">📈 REPORTES</button>
+                <button id="btnRespaldos" class="btn btn-secundario">💾 RESPALDOS</button>
+            </div>
+        </main>
+    </div>
+
+    <!-- Scripts - TODOS JUNTOS en un solo archivo para evitar problemas -->
+    <script>
+        // ========================================
+        // UTILIDADES
+        // ========================================
+        function formatearPesos(valor) {
+            return '$' + valor.toLocaleString('es-CL');
+        }
+
+        function formatearLitros(valor) {
+            return valor.toFixed(1) + ' L';
+        }
+
+        function fechaActual() {
+            const hoy = new Date();
+            return hoy.toISOString().split('T')[0];
+        }
+
+        function mesActual() {
+            const hoy = new Date();
+            return hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0');
+        }
+
+        function mostrarMensaje(texto, tipo) {
+            const div = document.createElement('div');
+            div.className = 'mensaje-' + tipo;
+            div.textContent = texto;
+            const main = document.querySelector('main');
+            main.insertBefore(div, main.firstChild);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        // ========================================
+        // BASE DE DATOS (IndexedDB)
+        // ========================================
+        const DB_NAME = 'CombustibleDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'cargas';
+        let db = null;
+
+        function abrirDatabase() {
+            return new Promise((resolve, reject) => {
+                if (db && db.name === DB_NAME) {
+                    resolve(db);
+                    return;
+                }
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    db = request.result;
+                    resolve(db);
+                };
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
+                    if (!database.objectStoreNames.contains(STORE_NAME)) {
+                        const store = database.createObjectStore(STORE_NAME, { 
+                            keyPath: 'id', 
+                            autoIncrement: true 
+                        });
+                        store.createIndex('fecha', 'fecha', { unique: false });
+                    }
+                };
+            });
+        }
+
+        async function insertarCarga(carga) {
+            const database = await abrirDatabase();
+            return new Promise((resolve, reject) => {
+                const transaction = database.transaction([STORE_NAME], 'readwrite');
+                const store = transaction.objectStore(STORE_NAME);
+                const request = store.add(carga);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function obtenerTodasCargas() {
+            const database = await abrirDatabase();
+            return new Promise((resolve, reject) => {
+                const transaction = database.transaction([STORE_NAME], 'readonly');
+                const store = transaction.objectStore(STORE_NAME);
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function obtenerUltimaCarga() {
+            const cargas = await obtenerTodasCargas();
+            if (cargas.length === 0) return null;
+            cargas.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+            return cargas[0];
+        }
+
+        async function obtenerUltimoKilometraje() {
+            const cargas = await obtenerTodasCargas();
+            if (cargas.length === 0) return 0;
+            cargas.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+            return cargas[0].kilometraje || 0;
+        }
+
+        async function obtenerEstaciones() {
+            const cargas = await obtenerTodasCargas();
+            const estaciones = [...new Set(cargas.map(c => c.estacion))];
+            return estaciones.sort();
+        }
+
+        async function obtenerResumenMensual(fecha) {
+            const cargas = await obtenerTodasCargas();
+            const [year, month] = fecha.split('-');
+            const cargasMes = cargas.filter(c => {
+                const [cYear, cMonth] = c.fecha.split('-');
+                return cYear === year && cMonth === month;
+            });
+            const totalGastado = cargasMes.reduce((sum, c) => sum + c.total, 0);
+            const totalLitros = cargasMes.reduce((sum, c) => sum + c.cantidad, 0);
+            const promedio = totalLitros > 0 ? Math.round(totalGastado / totalLitros) : 0;
+            return { totalGastado, totalLitros, promedio, cantidad: cargasMes.length };
+        }
+
+        // ========================================
+        // LÓGICA PRINCIPAL
+        // ========================================
+        
+        // Elementos del DOM
+        const fechaInput = document.getElementById('fecha');
+        const cantidadInput = document.getElementById('cantidad');
+        const precioInput = document.getElementById('precio');
+        const estacionInput = document.getElementById('estacion');
+        const kilometrajeInput = document.getElementById('kilometraje');
+        const btnRegistrar = document.getElementById('btnRegistrar');
+        const btnLimpiar = document.getElementById('btnLimpiar');
+        const ultimaCargaDiv = document.getElementById('ultimaCarga');
+        const resumenMesDiv = document.getElementById('resumenMes');
+        const estacionesLista = document.getElementById('estaciones-lista');
+
+        // Cargar preferencias
+        function cargarPreferencias() {
+            const ultimaEstacion = localStorage.getItem('ultimaEstacion');
+            if (ultimaEstacion) estacionInput.value = ultimaEstacion;
+            
+            const ultimoTipo = localStorage.getItem('ultimoTipo');
+            if (ultimoTipo) {
+                const radio = document.querySelector(`input[name="tipo"][value="${ultimoTipo}"]`);
+                if (radio) radio.checked = true;
+            }
+            
+            const ultimoPago = localStorage.getItem('ultimoPago');
+            if (ultimoPago) {
+                const radio = document.querySelector(`input[name="pago"][value="${ultimoPago}"]`);
+                if (radio) radio.checked = true;
+            }
+        }
+
+        // Guardar preferencias
+        function guardarPreferencias() {
+            localStorage.setItem('ultimaEstacion', estacionInput.value);
+            const tipoSeleccionado = document.querySelector('input[name="tipo"]:checked');
+            if (tipoSeleccionado) localStorage.setItem('ultimoTipo', tipoSeleccionado.value);
+            const pagoSeleccionado = document.querySelector('input[name="pago"]:checked');
+            if (pagoSeleccionado) localStorage.setItem('ultimoPago', pagoSeleccionado.value);
+        }
+
+        // Cargar estaciones históricas
+        async function cargarEstacionesHistoricas() {
+            const estaciones = await obtenerEstaciones();
+            estacionesLista.innerHTML = estaciones.map(e => `<option value="${e}">`).join('');
+        }
+
+        // Mostrar última carga
+        async function mostrarUltimaCarga() {
+            const ultima = await obtenerUltimaCarga();
+            if (ultima) {
+                ultimaCargaDiv.innerHTML = `Última carga: ${ultima.fecha} - ${ultima.tipoCombustible} oct - ${ultima.estacion} - ${formatearPesos(ultima.total)}`;
+            } else {
+                ultimaCargaDiv.innerHTML = 'Última carga: --';
+            }
+        }
+
+        // Mostrar resumen del mes
+        async function mostrarResumenMes() {
+            const resumen = await obtenerResumenMensual(mesActual());
+            resumenMesDiv.innerHTML = `
+                Total gastado: ${formatearPesos(resumen.totalGastado)}<br>
+                Litros: ${formatearLitros(resumen.totalLitros)}<br>
+                Promedio: ${formatearPesos(resumen.promedio)}/L<br>
+                Cargas: ${resumen.cantidad}
+            `;
+        }
+
+        // Limpiar formulario
+        function limpiarFormulario() {
+            fechaInput.value = fechaActual();
+            cantidadInput.value = '';
+            precioInput.value = '';
+            kilometrajeInput.value = '';
+            estacionInput.value = '';
+            document.querySelector('input[name="tipo"][value="95"]').checked = true;
+            document.querySelector('input[name="pago"][value="efectivo"]').checked = true;
+        }
+
+        // Registrar carga
+        async function registrarCarga() {
+            // Validaciones
+            const fecha = fechaInput.value;
+            if (!fecha) {
+                mostrarMensaje('Ingrese fecha', 'error');
+                return;
+            }
+            
+            const tipoCombustible = parseInt(document.querySelector('input[name="tipo"]:checked').value);
+            const cantidad = parseFloat(cantidadInput.value);
+            if (!cantidad || cantidad <= 0) {
+                mostrarMensaje('Ingrese cantidad válida', 'error');
+                return;
+            }
+            
+            const precioUnitario = parseInt(precioInput.value);
+            if (!precioUnitario || precioUnitario <= 0) {
+                mostrarMensaje('Ingrese precio válido', 'error');
+                return;
+            }
+            
+            const estacion = estacionInput.value.trim();
+            if (!estacion) {
+                mostrarMensaje('Ingrese estación', 'error');
+                return;
+            }
+            
+            const kilometraje = parseInt(kilometrajeInput.value);
+            if (!kilometraje || kilometraje <= 0) {
+                mostrarMensaje('Ingrese kilometraje válido', 'error');
+                return;
+            }
+            
+            // Validar kilometraje
+            const ultimoKm = await obtenerUltimoKilometraje();
+            if (kilometraje <= ultimoKm) {
+                mostrarMensaje(`El kilometraje (${kilometraje}) debe ser mayor al último registro (${ultimoKm})`, 'error');
+                return;
+            }
+            
+            const metodoPago = document.querySelector('input[name="pago"]:checked').value;
+            const total = Math.round(cantidad * precioUnitario);
+            
+            const carga = {
+                fecha,
+                tipoCombustible,
+                cantidad,
+                precioUnitario,
+                total,
+                estacion,
+                kilometraje,
+                metodoPago
+            };
+            
+            try {
+                await insertarCarga(carga);
+                guardarPreferencias();
+                mostrarMensaje('✅ Carga registrada exitosamente', 'exito');
+                limpiarFormulario();
+                await mostrarUltimaCarga();
+                await mostrarResumenMes();
+                await cargarEstacionesHistoricas();
+            } catch (error) {
+                mostrarMensaje('❌ Error al registrar: ' + error.message, 'error');
+            }
+        }
+
+        // Navegación
+        function irAListado() {
+            window.location.href = 'reportes.html';
+        }
+
+        function irAReportes() {
+            window.location.href = 'reportes.html';
+        }
+
+        function irARespaldos() {
+            window.location.href = 'respaldos.html';
+        }
+
+        // Inicializar
+        async function init() {
+            await abrirDatabase();
+            fechaInput.value = fechaActual();
+            cargarPreferencias();
+            await cargarEstacionesHistoricas();
+            await mostrarUltimaCarga();
+            await mostrarResumenMes();
+            
+            btnRegistrar.addEventListener('click', registrarCarga);
+            btnLimpiar.addEventListener('click', limpiarFormulario);
+            document.getElementById('btnListado').addEventListener('click', irAListado);
+            document.getElementById('btnReportes').addEventListener('click', irAReportes);
+            document.getElementById('btnRespaldos').addEventListener('click', irARespaldos);
+            
+            console.log('✅ Aplicación iniciada correctamente');
+        }
+
+        init();
+    </script>
+</body>
+</html>

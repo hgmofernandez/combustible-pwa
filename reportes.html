@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Reportes - Registro de Combustible</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="css/estilo.css">
+    <meta name="theme-color" content="#D32F2F">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📈 REPORTES Y FILTROS</h1>
+            <button id="btnVolver" class="btn-volver">← Volver</button>
+        </header>
+
+        <main>
+            <div class="card">
+                <div class="campo">
+                    <label>📅 Fecha Inicio</label>
+                    <input type="date" id="fechaInicio" class="campo-input">
+                </div>
+
+                <div class="campo">
+                    <label>📅 Fecha Fin</label>
+                    <input type="date" id="fechaFin" class="campo-input">
+                </div>
+
+                <div class="campo">
+                    <label>🏪 Estación (opcional)</label>
+                    <input type="text" id="filtroEstacion" class="campo-input" placeholder="Todas" list="estaciones-filtro">
+                    <datalist id="estaciones-filtro"></datalist>
+                </div>
+
+                <div class="campo">
+                    <label>⛽ Tipo de Combustible</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="filtroTipo" value="todos" checked> Todos</label>
+                        <label><input type="radio" name="filtroTipo" value="93"> 93</label>
+                        <label><input type="radio" name="filtroTipo" value="95"> 95</label>
+                        <label><input type="radio" name="filtroTipo" value="97"> 97</label>
+                    </div>
+                </div>
+
+                <div class="botones">
+                    <button id="btnFiltrar" class="btn btn-principal">🔍 FILTRAR</button>
+                    <button id="btnExportarCSV" class="btn btn-secundario">📄 EXPORTAR CSV</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>📋 RESULTADOS</h3>
+                <div id="listaResultados" class="lista-cargas"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ========================================
+        // UTILIDADES
+        // ========================================
+        function formatearPesos(valor) {
+            return '$' + valor.toLocaleString('es-CL');
+        }
+
+        function formatearLitros(valor) {
+            return valor.toFixed(1) + ' L';
+        }
+
+        function fechaActual() {
+            const hoy = new Date();
+            return hoy.toISOString().split('T')[0];
+        }
+
+        function mostrarMensaje(texto, tipo) {
+            const div = document.createElement('div');
+            div.className = 'mensaje-' + tipo;
+            div.textContent = texto;
+            const main = document.querySelector('main');
+            main.insertBefore(div, main.firstChild);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        function exportarCSV(cargas, nombreArchivo = 'reporte_combustible') {
+            if (!cargas || cargas.length === 0) {
+                alert('No hay datos para exportar');
+                return;
+            }
+            
+            const headers = ['Fecha', 'Tipo Combustible', 'Cantidad (L)', 'Precio Unitario ($)', 'Total ($)', 'Estación', 'Kilometraje', 'Método Pago'];
+            const filas = cargas.map(c => [
+                c.fecha,
+                c.tipoCombustible,
+                c.cantidad,
+                c.precioUnitario,
+                c.total,
+                c.estacion,
+                c.kilometraje,
+                c.metodoPago
+            ]);
+            
+            const csvContent = [headers, ...filas].map(row => row.join(',')).join('\n');
+            const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            
+            link.setAttribute('href', url);
+            link.setAttribute('download', `${nombreArchivo}_${new Date().toISOString().split('T')[0]}.csv`);
+            link.style.visibility = 'hidden';
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            mostrarMensaje('✅ CSV exportado exitosamente', 'exito');
+        }
+
+        // ========================================
+        // BASE DE DATOS
+        // ========================================
+        const DB_NAME = 'CombustibleDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'cargas';
+        let db = null;
+
+        function abrirDatabase() {
+            return new Promise((resolve, reject) => {
+                if (db && db.name === DB_NAME) {
+                    resolve(db);
+                    return;
+                }
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    db = request.result;
+                    resolve(db);
+                };
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
+                    if (!database.objectStoreNames.contains(STORE_NAME)) {
+                        database.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+            });
+        }
+
+        async function obtenerTodasCargas() {
+            const database = await abrirDatabase();
+            return new Promise((resolve, reject) => {
+                const transaction = database.transaction([STORE_NAME], 'readonly');
+                const store = transaction.objectStore(STORE_NAME);
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function obtenerEstaciones() {
+            const cargas = await obtenerTodasCargas();
+            return [...new Set(cargas.map(c => c.estacion))].sort();
+        }
+
+        async function filtrarCargas(filtros) {
+            let cargas = await obtenerTodasCargas();
+            
+            if (filtros.fechaInicio) {
+                cargas = cargas.filter(c => c.fecha >= filtros.fechaInicio);
+            }
+            if (filtros.fechaFin) {
+                cargas = cargas.filter(c => c.fecha <= filtros.fechaFin);
+            }
+            if (filtros.estacion && filtros.estacion !== '') {
+                cargas = cargas.filter(c => c.estacion === filtros.estacion);
+            }
+            if (filtros.tipo && filtros.tipo !== 'todos') {
+                cargas = cargas.filter(c => c.tipoCombustible == filtros.tipo);
+            }
+            
+            cargas.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+            return cargas;
+        }
+
+        // ========================================
+        // LÓGICA DE REPORTES
+        // ========================================
+        const fechaInicio = document.getElementById('fechaInicio');
+        const fechaFin = document.getElementById('fechaFin');
+        const filtroEstacion = document.getElementById('filtroEstacion');
+        const btnFiltrar = document.getElementById('btnFiltrar');
+        const btnExportarCSV = document.getElementById('btnExportarCSV');
+        const listaResultados = document.getElementById('listaResultados');
+        const estacionesFiltro = document.getElementById('estaciones-filtro');
+
+        let resultadosActuales = [];
+
+        async function cargarEstacionesFiltro() {
+            const estaciones = await obtenerEstaciones();
+            estacionesFiltro.innerHTML = estaciones.map(e => `<option value="${e}">`).join('');
+        }
+
+        function mostrarResultados(cargas) {
+            if (cargas.length === 0) {
+                listaResultados.innerHTML = '<div class="info" style="text-align:center;">No hay registros</div>';
+                return;
+            }
+            
+            listaResultados.innerHTML = cargas.map(c => `
+                <div class="item-carga">
+                    <div>
+                        <span class="fecha">📅 ${c.fecha}</span>
+                        <span class="total">${formatearPesos(c.total)}</span>
+                    </div>
+                    <div class="detalle">
+                        ${c.tipoCombustible} oct | ${formatearLitros(c.cantidad)} | ${c.estacion} | ${c.kilometraje} km | ${c.metodoPago}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function aplicarFiltros() {
+            const filtros = {
+                fechaInicio: fechaInicio.value,
+                fechaFin: fechaFin.value,
+                estacion: filtroEstacion.value,
+                tipo: document.querySelector('input[name="filtroTipo"]:checked').value
+            };
+            
+            const resultados = await filtrarCargas(filtros);
+            resultadosActuales = resultados;
+            mostrarResultados(resultados);
+            mostrarMensaje(`Se encontraron ${resultados.length} registros`, 'exito');
+        }
+
+        function exportarResultados() {
+            if (resultadosActuales.length === 0) {
+                mostrarMensaje('No hay datos para exportar', 'error');
+                return;
+            }
+            exportarCSV(resultadosActuales, 'reporte_combustible');
+        }
+
+        async function init() {
+            await abrirDatabase();
+            
+            const hoy = new Date();
+            const haceUnMes = new Date();
+            haceUnMes.setMonth(hoy.getMonth() - 1);
+            
+            fechaFin.value = fechaActual();
+            fechaInicio.value = haceUnMes.toISOString().split('T')[0];
+            
+            await cargarEstacionesFiltro();
+            
+            btnFiltrar.addEventListener('click', aplicarFiltros);
+            btnExportarCSV.addEventListener('click', exportarResultados);
+            document.getElementById('btnVolver').addEventListener('click', () => window.location.href = 'index.html');
+            
+            await aplicarFiltros();
+            console.log('✅ Reportes iniciado correctamente');
+        }
+
+        init();
+    </script>
+</body>
+</html>
